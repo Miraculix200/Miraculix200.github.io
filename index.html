@@ -29,7 +29,7 @@
 </head>
 <body>
 
-  <!-- Living Bioluminescent Jellyfish p5 Canvas Background -->
+  <!-- Living Bioluminescent Octopus p5 Canvas Background (was a jellyfish until 2026-11-28) -->
   <div id="canvas-container"></div>
   <div class="ambient-glow"></div>
   <div class="vignette"></div>
@@ -215,22 +215,22 @@
 
     </section>
 
-    <!-- Jellyfish phase tuner (dock links removed 2026-10-21) -->
+    <!-- Octopus phase tuner (dock links removed 2026-10-21) -->
     <section class="art-dock">
       <!-- Real-time Jellyfish Phase Tuner -->
       <div class="jellyfish-hud">
         <div style="display: flex; align-items: center; gap: 0.6rem;">
-          <span style="color: var(--neon-purple); font-size: 1.1rem;">🪼</span>
-          <span>Bioluminescent Jellyfish Coupling:</span>
-          <span id="speed-label" style="color: #fff;">1.00x Phase Speed</span>
+          <span style="color: var(--neon-purple); font-size: 1.1rem;">🐙</span>
+          <span>Bioluminescent Octopus Coupling:</span>
+          <span id="speed-label" style="color: #fff;">0.20x Phase Speed</span>
         </div>
         <div class="slider-group">
           <span>Speed:</span>
-          <input type="range" id="speed-slider" min="0.2" max="3.0" step="0.1" value="1.0">
+          <input type="range" id="speed-slider" min="0.05" max="3.0" step="0.05" value="0.2">
         </div>
         <div class="slider-group">
-          <span>Perturbation:</span>
-          <input type="range" id="perturb-slider" min="0.5" max="3.0" step="0.1" value="1.0">
+          <span>Curl:</span>
+          <input type="range" id="perturb-slider" min="0.5" max="3.0" step="0.1" value="2.4">
         </div>
       </div>
     </section>
@@ -253,11 +253,11 @@
 
   </main>
 
-  <!-- p5.js Bioluminescent Jellyfish Algorithm with Interactive Coupling -->
+  <!-- p5.js Bioluminescent Octopus: 8 arms, breathing mantle, slit-pupil eyes; pointer pulls it -->
   <script>
     let t = 0;
-    let phaseSpeed = 1.0;
-    let perturbFactor = 1.0;
+    let phaseSpeed = 0.2;
+    let perturbFactor = 2.4;
     let mouseInfluenceX = 0;
     let mouseInfluenceY = 0;
 
@@ -288,27 +288,117 @@
       mouseInfluenceY += (targetY - mouseInfluenceY) * 0.05;
     });
 
-    // The core algorithmic formula for the undulating deep-sea jellyfish
-    // Expanded from the byte-beat p5.js formula, with interactive resonance
-    function a(x, y) {
-      let k = 9 * cos(x / 8 + mouseInfluenceX);
-      let e = y / 8 - 12.5 + mouseInfluenceY;
-      let d = mag(k, e)**2 / 99 + sin(t) / 6 + 0.5;
-      
-      let q = 99 - (e * sin(atan2(k, e) * 7 * perturbFactor) / d) + k * (3 + cos(d * d - t) * 2);
-      let c = d / 2 + e / 69 - t / 16;
-      
-      let px = q * sin(c) + windowWidth / 2;
-      let py = (q + 19 * d) * cos(c) + windowHeight / 2;
-      
-      // Bioluminescent palette variation: deep violet to electric magenta/cyan
-      let strokeR = 120 + 70 * sin(d * 2 + t);
-      let strokeG = 40 + 40 * cos(c * 3);
-      let strokeB = 180 + 75 * sin(t / 2 + d);
-      let strokeA = map(d, 0.5, 3.5, 230, 80, true);
+    const ARMS = 8, SEG = 110, RING = 7;
+    const MANTLE = 2600;
+    // golden-angle sphere samples for the mantle, computed once
+    const sph = [];
+    for (let i = 0; i < MANTLE; i++) {
+      const z = 1 - 2 * (i + 0.5) / MANTLE, r = Math.sqrt(1 - z * z), a = i * 2.39996323;
+      sph.push([r * Math.cos(a), z, r * Math.sin(a)]);   // [x, y(up=-), z]
+    }
 
-      stroke(strokeR, strokeG, strokeB, strokeA);
+    function glow(px, py, depth, hue, alpha) {
+      // deep violet -> magenta -> cyan, dimmer at the back
+      const r = 120 + 70 * Math.sin(hue * 2 + t);
+      const g = 40 + 60 * Math.cos(hue * 3 - t / 3) + 40 * depth;
+      const b = 180 + 75 * Math.sin(t / 2 + hue);
+      stroke(r, g, b, alpha * (0.45 + 0.55 * depth));
       point(px, py);
+    }
+
+    function octopus() {
+      const S = Math.min(windowWidth, windowHeight) / 580;           // scale
+      // slow drift around the centre, pulled a little by the pointer
+      const cx = windowWidth / 2 + windowWidth * 0.18 * Math.sin(t / 23) + mouseInfluenceX * 900;
+      const cy = windowHeight * 0.42 + windowHeight * 0.08 * Math.sin(t / 17) + mouseInfluenceY * 600;
+      const yaw = t / 11 + 0.6 * Math.sin(t / 7);                    // slow turning
+      const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+      const breath = 1 + 0.07 * Math.sin(t * 0.9);                   // mantle pumping
+      const jet = Math.max(0, Math.sin(t * 0.9 - 0.8));              // arms trail after each pump
+
+      const proj = (X, Y, Z) => {                                    // yaw + mild perspective
+        const x = X * cyaw - Z * syaw, z = X * syaw + Z * cyaw;
+        const p = 1 + z / 900;
+        return [cx + x * S * p, cy + Y * S * p, (z / 120 + 1) / 2];
+      };
+
+      // ---- mantle: tilted, bulbous sac above the head
+      const tilt = 0.35 + 0.08 * Math.sin(t / 5);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      for (let i = 0; i < MANTLE; i++) {
+        let [x, y, z] = sph[i];
+        const up = Math.max(0, -y);                                  // upper half bulges back + up
+        let X = x * 52 * breath, Y = y * (58 + 34 * up) * breath - 70, Z = z * 50 * breath - up * 26;
+        // tilt back around x-axis
+        const Y2 = Y * ct - Z * st, Z2 = Y * st + Z * ct;
+        const ripple = 1 + 0.04 * Math.sin(10 * y + 6 * Math.atan2(z, x) - 2 * t);
+        const [px, py, d] = proj(X * ripple, Y2, Z2 * ripple);
+        glow(px, py, d, y + 1.5, 150);
+      }
+
+      // ---- eyes: ring + horizontal slit pupil, on the front of the head
+      // eyes sit on the mantle surface, so they get the same tilt; they fade when the head turns away
+      const tiltP = (X, Y, Z) => proj(X, Y * ct - Z * st, Y * st + Z * ct);
+      for (const side of [-1, 1]) {
+        const ex = side * 21, ey = -30, ez = 31;
+        const nx = side * 0.55, nz = 0.83;                           // eye normal (pre-yaw)
+        const facing = Math.max(0, nx * syaw + nz * cyaw);           // >0 = towards viewer
+        if (facing < 0.05) continue;
+        const blink = Math.sin(t * 0.21 + side) > 0.985 ? 0.15 : 1;
+        for (let k = 0; k < 90; k++) {
+          const a = k / 90 * Math.PI * 2;
+          const [px, py, d] = tiltP(ex + 9 * Math.cos(a), ey + 7 * Math.sin(a) * blink, ez);
+          glow(px, py, d, 3, 230 * facing);
+        }
+        for (let k = 0; k < 40; k++) {                               // the slit
+          const u = k / 39 - 0.5, look = 2.5 * Math.sin(t / 9);
+          const [px, py] = tiltP(ex + look + u * 11, ey + 1.4 * Math.sin(k), ez + 1);
+          stroke(255, 240, 200, 240 * blink * facing);
+          point(px, py);
+        }
+      }
+
+      // ---- eight arms, each a tapering tube that hangs, flares and curls at the tip
+      for (let j = 0; j < ARMS; j++) {
+        const phi = j / ARMS * Math.PI * 2 + 0.2;                    // azimuth around the head
+        const cphi = Math.cos(phi), sphi = Math.sin(phi);
+        const ph = j * 1.7;
+        const rootY = -34 * ct, rootZ = -34 * st;                   // arm ring centre = tilted head base
+        let r = 18, h = 0, alpha;                                // roots tucked under the head
+        let prevR = r, prevH = h;
+        for (let s = 0; s < SEG; s++) {
+          const u = s / SEG;
+          // bending angle in the arm's vertical plane: 0 = straight down, pi/2 = outward
+          alpha = 0.45 + 0.9 * jet * (1 - u)                          // flare after a pump
+                + u * (0.6 + 0.5 * Math.sin(t * 0.7 + ph))
+                + perturbFactor * u * u * u * (2.6 + 1.4 * Math.sin(t * 0.5 + ph * 1.3)) // tip curl
+                + 0.35 * Math.sin(u * 7 - t * 1.3 + ph);              // travelling wave
+          const step = 2.1;
+          r += Math.sin(alpha) * step;
+          h += Math.cos(alpha) * step;
+          const sway = 0.18 * Math.sin(u * 3 - t * 0.6 + ph) * u;    // arms drift sideways
+          const cs = Math.cos(phi + sway), ss = Math.sin(phi + sway);
+          const X = r * cs, Z = r * ss + rootZ, Y = h + rootY;
+          const w = 13 * Math.pow(1 - u, 1.3) + 0.6;                 // taper
+          // tube cross-section: circle perpendicular to the arm direction
+          const tr = Math.sin(alpha), th = Math.cos(alpha);          // direction in (r,h)
+          for (let k = 0; k < RING; k++) {
+            const a = k / RING * Math.PI * 2 + s * 0.4;
+            const n1 = Math.cos(a) * w, n2 = Math.sin(a) * w;
+            // n1 along the in-plane normal (-th, tr), n2 along the tangent of the azimuth
+            const dr = -th * n1, dh = tr * n1;
+            const [px, py, d] = proj(X + dr * cs - n2 * ss, Y + dh, Z + dr * ss + n2 * cs);
+            glow(px, py, d, u * 3 + j * 0.3, 190 * (1 - 0.55 * u));
+          }
+          // suckers: bright dots on the inner side, every few segments
+          if (s % 4 === 0 && u < 0.92) {
+            const dr = th * w * 0.9, dh = -tr * w * 0.9;
+            const [px, py, d] = proj(X + dr * cs, Y + dh, Z + dr * ss);
+            stroke(255, 200, 240, 200 * d);
+            point(px, py);
+          }
+        }
+      }
     }
 
     function setup() {
@@ -321,13 +411,8 @@
     function draw() {
       // Soft phosphorescent trailing decay
       background(5, 2, 10, 32);
-      
       t += (PI / 45) * phaseSpeed;
-      
-      // Calculate 10,000 particle trajectories per frame
-      for (let i = 10000; i--;) {
-        a(i % 200, i / 50);
-      }
+      octopus();
     }
 
     function windowResized() {
